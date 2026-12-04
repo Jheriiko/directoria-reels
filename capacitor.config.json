@@ -1,0 +1,7 @@
+{
+  "appId": "com.directoria.reels",
+  "appName": "DirectorIA Reels",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "plugins": { "CapacitorHttp": { "enabled": true } }
+}

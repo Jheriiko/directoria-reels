@@ -1,0 +1,89 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DirectorIA Reels</title>
+<style>
+body{margin:0;padding:14px;font:16px system-ui,sans-serif;background:#0f1115;color:#eee}
+h1{font-size:20px;margin:4px 0 12px}h2{font-size:15px;margin:18px 0 6px;color:#9ab}
+input,textarea{width:100%;box-sizing:border-box;padding:10px;margin:4px 0;border-radius:8px;border:1px solid #333;background:#181b22;color:#eee;font:inherit}
+textarea{min-height:70px}button,a.b{display:inline-block;padding:11px 14px;margin:4px 4px 4px 0;border:0;border-radius:8px;background:#3b82f6;color:#fff;font:inherit;text-decoration:none}
+button.g{background:#2a2f3a}button.r{background:#dc2626}pre{white-space:pre-wrap;color:#bcd;margin:6px 0}
+details{background:#14171d;border-radius:8px;padding:8px 10px;margin:8px 0}video{width:100%;max-height:70vh;margin-top:8px;display:none;border-radius:8px}label{font-size:13px;color:#9ab}
+</style></head><body>
+<h1>🎬 DirectorIA Reels</h1>
+<div id="mode" style="padding:8px 10px;border-radius:8px;margin-bottom:8px;font-size:14px"></div>
+<h2>1. API key de Gemini</h2>
+<input id="key" type="password" placeholder="Pega tu API key" autocomplete="off">
+<button id="save">Guardar</button><button id="test" class="g">Probar conexión</button>
+<pre id="t_out"></pre>
+<h2>2. Tu idea</h2>
+<textarea id="idea" placeholder="Ej: instalación de tubería PVC en Pasto para Vectra Acabados"></textarea>
+<button id="plan">Armar guion</button><pre id="p_out"></pre>
+<div id="plan_box" style="display:none">
+<label>Título</label><input id="f_titulo"><label>Gancho</label><input id="f_gancho">
+<label>Voz</label><textarea id="f_voz"></textarea><label>Texto en pantalla</label><input id="f_texto">
+<label>Descripción</label><textarea id="f_desc"></textarea><label>Hashtags</label><input id="f_tags">
+<label>Prompt para Veo (editable)</label><textarea id="f_veo" style="min-height:130px"></textarea>
+</div>
+<h2>3. Video</h2>
+<div id="cd"></div>
+<button id="gen" class="r">Generar video (gasta tu video del día)</button>
+<button id="chk" class="g">Revisar video pendiente</button>
+<pre id="v_out"></pre><video id="vid" controls playsinline></video>
+<a id="dl" class="b" style="display:none" target="_blank">Abrir / descargar</a>
+<details><summary>Ajustes</summary><div id="cfg"></div>
+<button id="sset">Guardar ajustes</button><button id="rset" class="g">Restaurar valores</button></details>
+<script>
+const B="https://generativelanguage.googleapis.com/v1beta";
+const D={textModel:"gemini-3.8-flash",videoModel:"veo-3.1-generate-preview",aspect:"9:16",cooldown:24,practice:1,
+sys:"Eres director de reels verticales 9:16 de 10 segundos para Vectra Acabados en Pasto. Reglas obligatorias: solo tuberia PVC (nunca cobre), sin aplicar pegante por fuera en uniones ya armadas, sin texto ni numeros de telefono quemados dentro del video (el WhatsApp 3021211347 va en rotulo de postproduccion). Responde SOLO un JSON con: titulo, gancho (primeros 2 segundos), guion_voz (maximo 25 palabras, en espanol), texto_pantalla (maximo 8 palabras), descripcion, hashtags (lista de 5), prompt_veo (en ingles: una sola toma continua de 10 segundos, vertical 9:16, PVC only, no copper, no exterior glue on fitted joints, no burned-in text or phone numbers, con camara, luz, accion, sonido ambiente y linea de voz entre comillas)."};
+const L={ES:{textModel:"Modelo de texto",videoModel:"Modelo de video",aspect:"Formato (9:16 o 16:9)",cooldown:"Horas entre videos",practice:"Modo práctica (1 = simula, 0 = real)",sys:"Instrucciones del director"}};
+const $=i=>document.getElementById(i);
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+let S=Object.assign({},D,JSON.parse(ls.get("s")||"{}"));
+const out=(i,t)=>{$(i).textContent=t};
+const key=()=>(ls.get("key")||"").trim();
+async function api(p,o){const k=key();if(!k)throw new Error("Falta la API key");
+const r=await fetch(B+p,Object.assign({headers:{"x-goog-api-key":k,"Content-Type":"application/json"}},o||{}));
+const t=await r.text();let j={};try{j=JSON.parse(t)}catch(e){}
+if(!r.ok)throw new Error((j.error&&j.error.message)||("HTTP "+r.status));return j}
+function drawCfg(){$("cfg").innerHTML="";for(const k in D){const l=document.createElement("label");l.textContent=L.ES[k];
+const e=document.createElement(k=="sys"?"textarea":"input");e.id="c_"+k;e.value=S[k];if(k=="sys")e.style.minHeight="140px";$("cfg").append(l,e)}}
+$("sset").onclick=()=>{for(const k in D)S[k]=k=="cooldown"?(+$("c_"+k).value||24):k=="practice"?($("c_"+k).value.trim()=="0"?0:1):($("c_"+k).value.trim()||D[k]);ls.set("s",JSON.stringify(S));tick();mode();alert("Ajustes guardados")};
+$("rset").onclick=()=>{S=Object.assign({},D);ls.del("s");drawCfg();tick();mode()};
+$("key").value=key();
+$("save").onclick=()=>{ls.set("key",$("key").value.trim());out("t_out","Clave guardada en este teléfono.")};
+$("test").onclick=async()=>{ls.set("key",$("key").value.trim());out("t_out","Probando…");const m=[];
+try{await api("/models/"+S.textModel+":generateContent",{method:"POST",body:JSON.stringify({contents:[{parts:[{text:"Responde solo: OK"}]}]})});m.push("✅ Gemini responde ("+S.textModel+")")}catch(e){m.push("❌ Gemini: "+e.message)}
+try{await api("/models/"+S.videoModel);m.push("✅ Veo visible ("+S.videoModel+"). No se gastó video.")}catch(e){m.push("⚠️ Veo: "+e.message+" (no es definitivo)")}
+out("t_out",m.join("\n"))};
+function fill(p){$("f_titulo").value=p.titulo||"";$("f_gancho").value=p.gancho||"";$("f_voz").value=p.guion_voz||"";$("f_texto").value=p.texto_pantalla||"";
+$("f_desc").value=p.descripcion||"";$("f_tags").value=Array.isArray(p.hashtags)?p.hashtags.join(" "):(p.hashtags||"");$("f_veo").value=p.prompt_veo||"";$("plan_box").style.display="block"}
+$("plan").onclick=async()=>{const idea=$("idea").value.trim();if(!idea)return out("p_out","Escribe una idea.");out("p_out","El director está pensando…");
+try{const j=await api("/models/"+S.textModel+":generateContent",{method:"POST",body:JSON.stringify({systemInstruction:{parts:[{text:S.sys}]},contents:[{parts:[{text:idea}]}],generationConfig:{responseMimeType:"application/json"}})});
+const t=j.candidates[0].content.parts.map(p=>p.text||"").join("").replace(/```json|```/g,"").trim();const p=JSON.parse(t);ls.set("plan",JSON.stringify(p));fill(p);out("p_out","Guion listo. Revísalo y edítalo si quieres.")}
+catch(e){out("p_out","❌ "+e.message)}};
+const wait=()=>(+ls.get("last")||0)+S.cooldown*3600000-Date.now();
+const fmt=ms=>{const m=Math.ceil(ms/60000);return Math.floor(m/60)+" h "+m%60+" min"};
+function mode(){const p=S.practice!=0;$("mode").textContent=p?"🧪 MODO PRÁCTICA: el video se simula y no gasta nada":"🔴 MODO REAL: gasta tu video del día";$("mode").style.background=p?"#14532d":"#7f1d1d";$("gen").textContent=p?"Probar generación (simulada)":"Generar video REAL (gasta tu video del día)"}
+function tick(){const w=wait();$("cd").textContent=w>0?"⏳ Próximo video en "+fmt(w):"✅ Video del día disponible"}
+function show(u){u+=(u.includes("?")?"&":"?")+"key="+encodeURIComponent(key());$("vid").src=u;$("vid").style.display="block";$("dl").href=u;$("dl").style.display="inline-block"}
+async function poll(name){out("v_out","Veo está generando… (puede tardar unos minutos, no cierres la app)");
+for(let i=0;i<90;i++){await new Promise(r=>setTimeout(r,10000));let j;
+try{j=await api("/"+name)}catch(e){out("v_out","Conexión interrumpida. Toca 'Revisar video pendiente'. "+e.message);return}
+if(!j.done)continue;ls.del("op");
+if(j.error)return out("v_out","❌ "+(j.error.message||JSON.stringify(j.error)));
+const r=j.response&&j.response.generateVideoResponse,s=r&&r.generatedSamples&&r.generatedSamples[0];
+if(!s)return out("v_out","Veo no devolvió video: "+JSON.stringify((r&&r.raiMediaFilteredReasons)||j.response||{}));
+ls.set("uri",s.video.uri);out("v_out","✅ Video listo.");show(s.video.uri);return}
+out("v_out","Sigue en proceso. Toca 'Revisar video pendiente' en un rato.")}
+$("gen").onclick=async()=>{const p=$("f_veo").value.trim();if(!p)return alert("Primero arma el guion.");
+if(S.practice!=0){out("v_out","🧪 Simulando Veo…");await new Promise(r=>setTimeout(r,3000));out("v_out","🧪 Simulación lista: aquí aparecería tu video de 10 s. No se envió nada a Veo ni se gastó tu video del día.\nPrompt que se enviaría:\n"+p);return}
+const w=wait();if(w>0)return alert("Aún no: faltan "+fmt(w));
+if(!confirm("MODO REAL: esto gasta tu video del día. ¿Enviar a Veo?"))return;
+try{const j=await api("/models/"+S.videoModel+":predictLongRunning",{method:"POST",body:JSON.stringify({instances:[{prompt:p}],parameters:{aspectRatio:S.aspect}})});
+ls.set("last",Date.now());ls.set("op",j.name);tick();poll(j.name)}catch(e){out("v_out","❌ "+e.message+"\n(No se registró gasto de video.)")}};
+$("chk").onclick=()=>{const n=ls.get("op");if(n)return poll(n);const u=ls.get("uri");if(u){show(u);out("v_out","Último video generado.")}else out("v_out","No hay video pendiente.")};
+drawCfg();tick();mode();setInterval(tick,60000);
+try{const p=JSON.parse(ls.get("plan")||"null");if(p)fill(p)}catch(e){}
+if(ls.get("op"))out("v_out","Hay un video pendiente. Toca 'Revisar video pendiente'.");
+</script></body></html>
